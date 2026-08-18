@@ -64,6 +64,7 @@ function setView(view,moduleId=null){
 }
 window.setView=setView;
 window.navigate=setView;
+window.showView=setView;
 function nav(){
   $("#sidebarNav").innerHTML = navSections.map(sec=>`
     <div class="nav-section">${sec.title}</div>
@@ -1112,7 +1113,7 @@ function referenceForm(item){
 }
 
 function handleAction(action,id){
-  const writeActions=['new-module','edit-module','delete-module','new-requirement','edit-requirement','delete-requirement','new-screen','edit-screen','delete-screen','save-component','delete-component','new-entity','edit-entity','delete-entity','new-relation','edit-relation','delete-relation','new-api','edit-api','delete-api','new-logic','edit-logic','delete-logic','new-timeline-task','edit-timeline-task','delete-timeline-task','new-user','edit-user','delete-user','new-role','edit-role','new-reference','edit-reference','delete-reference','reset-project'];
+  const writeActions=['new-module','new-screen-for-module','edit-module','delete-module','new-requirement','edit-requirement','delete-requirement','new-screen','edit-screen','delete-screen','save-component','delete-component','new-entity','edit-entity','delete-entity','new-relation','edit-relation','delete-relation','new-api','edit-api','delete-api','new-logic','edit-logic','delete-logic','new-timeline-task','edit-timeline-task','delete-timeline-task','new-user','edit-user','delete-user','new-role','edit-role','new-reference','edit-reference','delete-reference','reset-project'];
   const securityActions=['new-user','edit-user','delete-user','new-role','edit-role'];
   if(securityActions.includes(action) && !hasAccess('SECURITY.EDIT')){showToast('Security administration requires Administrator access');return;}
   if(writeActions.includes(action) && currentUser()?.role==='Viewer'){showToast('Viewer accounts are read-only');return;}
@@ -1142,6 +1143,7 @@ function handleAction(action,id){
     case "new-requirement": state.editing={type:"requirement"};modal("New Business Requirement",requirementForm());break;
     case "edit-requirement": state.editing={type:"requirement",id};modal("Edit Business Requirement",requirementForm(project.requirements.find(x=>x.id===id)));break;
     case "delete-requirement": if(confirm("Delete requirement?")){project.requirements=project.requirements.filter(x=>x.id!==id);saveProject(false);render();showToast("Requirement deleted")}break;
+    case "new-screen-for-module": state.moduleId=id; state.screenId=null; state.selectedComponentId=null; state.editing={type:"screen",fromDesigner:true}; modal("Create Screen",screenForm({id:uid("SCR"),moduleId:id,name:"",type:"Form",status:"Draft",description:"",components:[],comments:""}),`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Create Screen</button>`,true); break;
     case "new-screen": state.editing={type:"screen"};modal("New Screen",screenForm({id:uid("SCR"),moduleId:state.moduleId||project.modules[0]?.id,name:"",type:"Form",status:"Draft",description:"",components:[],comments:""}),`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Create Screen</button>`,true);break;
     case "edit-screen": state.editing={type:"screen",id};modal("Edit Screen",screenForm(project.screens.find(x=>x.id===id)));break;
     case "delete-screen": if(confirm("Delete screen?")){project.screens=project.screens.filter(x=>x.id!==id);saveProject(false);render();showToast("Screen deleted")}break;
@@ -1294,6 +1296,7 @@ function currentUser(){
   return a && a.username ? project.security?.users?.find(u=>u.username===a.username && u.active) : null;
 }
 function logout(){localStorage.removeItem(AUTH_KEY);location.reload();}
+window.logout=logout;
 
 function setView(view,moduleId=null){
   if(view==='access' && !hasAccess('SECURITY.VIEW')){showToast('You do not have security-center access');return;}
