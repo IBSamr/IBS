@@ -1309,7 +1309,7 @@ function nav(){
   const u=currentUser(); const roleKey={Administrator:'ADMIN',Architect:'ARCH',Designer:'DESIGNER',Viewer:'VIEWER'}; const role=roleKey[u?.role]||'VIEWER';
   const can=(id)=>{
     if(id==='access'||id==='settings') return role==='ADMIN';
-    if(['backend','erd','project-erd','screens','requirements','modules','timeline','architecture','technical','traceability','validation','documentation','references','dashboard'].includes(id)) return true;
+    if(['backend','erd','project-erd','screens','requirements','modules','timeline','architecture','technical','traceability','validation','documentation','dashboard'].includes(id)) return true;
     return true;
   };
   const moduleId=state.moduleId;
@@ -1369,9 +1369,9 @@ function render(){
   securityDefaults();
   if(!currentUser()){renderLogin();return;}
   normalizeDesignData(); normalizeComments(); nav();
-  const titles={dashboard:"Design Studio",timeline:"Timeline / Project Plan",architecture:"Architecture Map",technical:"Technical Architecture",modules:"System Blueprint",requirements:"Business Requirements","module-workspace":"Module Workspace",screens:"Screen Designer",erd:"Module ERD","project-erd":"Full Project ERD",backend:"Backend Logic",tasks:"Tasks & Traceability",traceability:"Traceability",validation:"Validation",documentation:"Documentation",settings:"Settings",access:"Users & Access",references:"Reference Images"};
+  const titles={dashboard:"Design Studio",timeline:"Timeline / Project Plan",architecture:"Architecture Map",technical:"Technical Architecture",modules:"System Blueprint",requirements:"Business Requirements","module-workspace":"Module Workspace",screens:"Screen Designer",erd:"Module ERD","project-erd":"Full Project ERD",backend:"Backend Logic",tasks:"Tasks & Traceability",traceability:"Traceability",validation:"Validation",documentation:"Documentation",settings:"Settings",access:"Users & Access"};
   $("#pageTitle").textContent=titles[state.view]||"Design Studio"; $("#breadcrumb").textContent=state.moduleId?`${titles[state.view]} / ${moduleById(state.moduleId)?.name||""}`:titles[state.view];
-  const handlers={dashboard:renderDashboard,timeline:renderTimeline,architecture:renderArchitecture,technical:renderTechnicalArchitecture,modules:renderModules,"module-workspace":renderModuleWorkspace,requirements:renderRequirements,screens:renderScreens,erd:renderERD,"project-erd":renderProjectERD,backend:renderBackend,tasks:renderTasks,traceability:renderTraceability,validation:renderValidation,documentation:renderDocumentation,settings:renderSettings,access:renderAccess,references:renderReferences};
+  const handlers={dashboard:renderDashboard,timeline:renderTimeline,architecture:renderArchitecture,technical:renderTechnicalArchitecture,modules:renderModules,"module-workspace":renderModuleWorkspace,requirements:renderRequirements,screens:renderScreens,erd:renderERD,"project-erd":renderProjectERD,backend:renderBackend,tasks:renderTasks,traceability:renderTraceability,validation:renderValidation,documentation:renderDocumentation,settings:renderSettings,access:renderAccess};
   (handlers[state.view]||renderDashboard)(); addQuickNavCarousel(); bindActions();
   const top=$('.top-actions'); if(top){top.querySelector('.status-pill')?.insertAdjacentHTML('afterend',`<span class="user-pill">👤 ${esc(currentUser().displayName)} · ${esc(currentUser().role)}</span>`);}
 }
