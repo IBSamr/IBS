@@ -1,15 +1,17 @@
-# Project data workflow
+# Project Data
 
-The Studio uses one central project object for every feature. Browser autosave keeps a working copy in localStorage.
+`data/project.json` is the shared source of truth for the Design Studio when GitHub shared storage is configured.
 
-## Portable JSON source of truth
+The GitHub Pages application reads and writes this file through the GitHub REST API. The application does not use browser localStorage for project data.
 
-Use **Settings → Project JSON File → Download JSON**. The JSON contains requirements, screens, screen components, screen/reference images, ERD tables and relationships, backend APIs and logic, timeline/tasks, users/roles/permissions, navigation and project settings.
+## Backups
 
-Use **Load JSON** to restore a complete project. On first opening a clean deployment, the site also loads `data/project.json` automatically when no browser project exists.
+Automatic snapshots are stored under `data/backups/` approximately every 10 minutes while the project is being saved. GitHub commit history is also available for rollback.
 
-## Direct JSON file saving
+## Conflict protection
 
-On Chromium-based browsers, **Connect JSON File** lets the browser keep permission to write the project directly to a JSON file you choose. After connecting, normal Save and autosave write the complete project back to that file.
+Each project save uses the SHA of the version loaded from GitHub. If the file changed since that SHA was loaded, GitHub rejects the update and the application asks the user to reload or download their local edits.
 
-If direct file writing is unavailable, use **Download JSON** after saving. GitHub Pages cannot silently modify files inside the GitHub repository; to publish a new shared `data/project.json`, replace that file in the repository and commit/push it.
+## Static fallback
+
+If GitHub storage is not configured or cannot be read, `data/project.json` can still be served as a read-only static fallback by GitHub Pages.

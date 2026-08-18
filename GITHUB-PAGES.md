@@ -1,40 +1,26 @@
-# GitHub Pages deployment
+# GitHub Pages + shared JSON persistence
 
-This project is a **static client-side application**. It does not require Node, npm, React, Jekyll, or a server.
+This build is designed for GitHub Pages. It does **not** use FastAPI, Node, a database, or a server.
 
-## Recommended setup
+## Publish
+1. Put the repository contents on GitHub.
+2. In **Settings → Pages**, choose **Deploy from a branch** and the repository root.
+3. Open the published site.
 
-1. Extract this ZIP.
-2. Upload the **contents** of this folder to the root of your GitHub repository (not the ZIP file).
-3. Commit and push `index.html`, `.nojekyll`, and the other files.
-4. In **Settings → Pages**, choose **Deploy from a branch**.
-5. Select your branch and choose **/(root)**.
-6. Save and wait for GitHub Pages to publish.
+## Configure shared storage
+Open **Settings → Configure GitHub** in the app. Confirm:
+- Owner
+- Repository
+- Branch (`main`)
+- Project JSON path (`data/project.json`)
 
-The repository root must contain:
+Saving requires a fine-grained GitHub Personal Access Token with repository **Contents: Read and write** permission. Each teammate should use their own token. The token is kept in browser session storage by default and is never committed to the repository.
 
-```text
-index.html
-.nojekyll
-css/
-js/
-data/
-```
+## Conflict protection
+Every save includes the SHA of the version that was loaded. If another team member changes the file first, GitHub rejects the stale SHA. The app then blocks the save and offers **Download my edits** or **Reload shared project**, preventing silent overwrites.
 
-## If your Pages source is `/docs`
+## Automatic backups
+Approximately every 10 minutes while saving, the app writes a timestamped snapshot under `data/backups/`. GitHub commit history is also available for recovery.
 
-The ZIP also contains a complete copy under `docs/`:
-
-```text
-docs/index.html
-docs/.nojekyll
-docs/css/
-docs/js/
-docs/data/
-```
-
-If you choose **/(docs)** as the Pages source, upload the entire `docs` folder to the repository and make sure it exists in the branch before saving Pages settings.
-
-## Important
-
-Do not configure a custom Jekyll theme. Do not run a build command. The application is already built as static HTML/CSS/JavaScript.
+## Security
+Never hard-code a GitHub token in HTML, JavaScript, or JSON. For a private repository, a token is required even to read the project.

@@ -123,22 +123,209 @@ function timelineWeeks(tasks){
 }
 
 
+
+// ---------------------------------------------------------------------------
+// GitHub Pages shared persistence (no database, no server)
+// ---------------------------------------------------------------------------
+const GITHUB_API = "https://api.github.com";
+const GITHUB_CONFIG_KEY = "ibsDesignStudio.githubConfig";
+let githubConfig = null;
+let githubFileSha = null;
+let githubSaving = false;
+let githubSaveQueue = Promise.resolve();
+let githubHydrating = true;
+let githubConflict = false;
+let githubLastBackupAt = 0;
+let githubStatus = "Not connected";
+
+function githubDefaultConfig(){
+  const host=location.hostname||"";
+  const parts=(location.pathname||"").split("/").filter(Boolean);
+  let owner="", repo="";
+  if(host.endsWith(".github.io")){
+    owner=host.split(".")[0];
+    repo=parts[0] || (owner ? owner+".github.io" : "");
+  }
+  return {owner,repo,branch:"main",path:"data/project.json",token:"",rememberToken:false};
+}
+function loadGitHubConfig(){
+  try{
+    const raw=sessionStorage.getItem(GITHUB_CONFIG_KEY);
+    if(raw) githubConfig={...githubDefaultConfig(),...JSON.parse(raw)};
+    else githubConfig=githubDefaultConfig();
+  }catch(e){ githubConfig=githubDefaultConfig(); }
+  try{ githubConfig.token=sessionStorage.getItem(GITHUB_CONFIG_KEY+".token")||""; }catch(e){}
+  if(!githubConfig.token && githubConfig.rememberToken){
+    try{ githubConfig.token=localStorage.getItem(GITHUB_CONFIG_KEY+".token")||""; }catch(e){}
+  }
+  return githubConfig;
+}
+function saveGitHubConfig(cfg){
+  githubConfig={...githubDefaultConfig(),...cfg};
+  const token=githubConfig.token||"";
+  try{
+    const safe={...githubConfig}; delete safe.token;
+    sessionStorage.setItem(GITHUB_CONFIG_KEY,JSON.stringify(safe));
+    sessionStorage.setItem(GITHUB_CONFIG_KEY+".token",token);
+    if(githubConfig.rememberToken) localStorage.setItem(GITHUB_CONFIG_KEY+".token",token);
+    else localStorage.removeItem(GITHUB_CONFIG_KEY+".token");
+  }catch(e){ console.warn("Could not store GitHub settings",e); }
+  githubStatus=githubConfig.owner&&githubConfig.repo?"Configured":"Not configured";
+}
+function githubHeaders(auth=true){
+  const h={"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  if(auth && githubConfig?.token) h.Authorization="Bearer "+githubConfig.token;
+  return h;
+}
+function githubReady(requireToken=false,notify=true){
+  if(!githubConfig) loadGitHubConfig();
+  if(!githubConfig.owner||!githubConfig.repo||!githubConfig.branch||!githubConfig.path){
+    if(notify&&window.showToast)showToast("Configure GitHub storage in Settings first");
+    return false;
+  }
+  if(requireToken && !githubConfig.token){
+    if(notify&&window.showToast)showToast("A GitHub token with Contents write access is required to save");
+    return false;
+  }
+  return true;
+}
+function githubFileUrl(path=githubConfig.path,ref=githubConfig.branch){
+  return `${GITHUB_API}/repos/${encodeURIComponent(githubConfig.owner)}/${encodeURIComponent(githubConfig.repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
+}
+function githubDecodeBase64(b64){
+  const bin=atob(String(b64).replace(/\n/g,""));
+  const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+function githubEncodeUtf8(text){
+  const bytes=new TextEncoder().encode(text); let bin=""; const chunk=0x8000;
+  for(let i=0;i<bytes.length;i+=chunk)bin+=String.fromCharCode(...bytes.subarray(i,i+chunk));
+  return btoa(bin);
+}
+async function githubFetchProject(){
+  if(!githubReady(false,false)) return null;
+  const r=await fetch(githubFileUrl(),{headers:githubHeaders(!!githubConfig.token),cache:"no-store"});
+  if(r.status===404)return null;
+  if(!r.ok){ const t=await r.text(); throw new Error(`GitHub read failed (${r.status}): ${t.slice(0,220)}`); }
+  const data=await r.json();
+  if(!data.content)throw new Error("GitHub project file has no content");
+  const text=githubDecodeBase64(data.content);
+  return {data:JSON.parse(text),sha:data.sha,htmlUrl:data.html_url||""};
+}
+async function loadGitHubProject(show=true){
+  loadGitHubConfig();
+  if(!githubReady(false,false)) return false;
+  try{
+    const remote=await githubFetchProject();
+    if(!remote){ githubStatus="File not found"; if(show&&window.showToast)showToast("GitHub project.json was not found; connect or create it from Settings"); return false; }
+    project=remote.data; githubFileSha=remote.sha; githubConflict=false; githubStatus="Connected";
+    normalizeProject();
+    if(show&&window.showToast)showToast("Shared project loaded from GitHub");
+    return true;
+  }catch(e){
+    console.error(e); githubStatus="Read error";
+    if(show&&window.showToast)showToast("Could not load the shared GitHub project");
+    return false;
+  }
+}
+function githubBackupDue(){ return !githubLastBackupAt || (Date.now()-githubLastBackupAt)>10*60*1000; }
+function githubBackupPath(){
+  const d=new Date(); const pad=n=>String(n).padStart(2,"0");
+  return `data/backups/project-${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}-${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}.json`;
+}
+async function githubPutFile(path,content,message,sha=null){
+  const url=`${GITHUB_API}/repos/${encodeURIComponent(githubConfig.owner)}/${encodeURIComponent(githubConfig.repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const body={message,content:githubEncodeUtf8(content),branch:githubConfig.branch};
+  if(sha)body.sha=sha;
+  const r=await fetch(url,{method:"PUT",headers:{...githubHeaders(true),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const text=await r.text(); let data=null; try{data=JSON.parse(text)}catch(e){}
+  if(!r.ok){const err=new Error(data?.message||`GitHub write failed (${r.status})`);err.status=r.status;err.github=data;throw err;}
+  return data;
+}
+async function githubSaveNow(payload,show){
+  if(githubHydrating || !githubReady(true) || githubConflict)return false;
+  const mySha=githubFileSha;
+  githubSaving=true; githubStatus="Saving…";
+  try{
+    // If we do not yet know the SHA, read the current file first. Never blindly overwrite.
+    if(!githubFileSha){
+      const remote=await githubFetchProject();
+      if(!remote) throw new Error("Shared project.json does not exist yet. Create it from Settings.");
+      githubFileSha=remote.sha;
+    }
+    if(githubBackupDue()){
+      try{
+        await githubPutFile(githubBackupPath(),payload,`backup: project snapshot ${new Date().toISOString()}`);
+        githubLastBackupAt=Date.now();
+      }catch(backupErr){ console.warn("GitHub backup failed",backupErr); }
+    }
+    const result=await githubPutFile(githubConfig.path,payload,`update: project ${new Date().toISOString()}`,githubFileSha);
+    githubFileSha=result?.content?.sha || result?.commit?.sha || githubFileSha;
+    githubStatus="Connected";
+    lastSavedAt=new Date();
+    if(show&&window.showToast)showToast("Project saved to GitHub");
+    return true;
+  }catch(e){
+    if(e.status===409){
+      githubConflict=true; githubStatus="Conflict";
+      if(window.showToast)showToast("Save blocked: someone else changed the project. Reload before saving.");
+      githubShowConflict();
+    }else{
+      githubStatus="Save error";
+      console.error("GitHub project save failed",e);
+      if(show&&window.showToast)showToast("GitHub save failed: "+(e.message||"check your token and repository settings"));
+    }
+    return false;
+  }finally{ githubSaving=false; }
+}
+/* GitHub saveProject is defined above. */
+function githubShowConflict(){
+  if(document.getElementById("githubConflictModal"))return;
+  const root=document.getElementById("modalRoot"); if(!root)return;
+  root.innerHTML=`<div class="modal-backdrop" id="githubConflictModal"><div class="modal"><div class="modal-head"><h3>⚠ Shared Project Conflict</h3></div><div class="modal-body"><p><strong>This project was changed by another team member.</strong></p><p class="muted">Your current edits are still in this browser memory. The system has blocked the save so your colleague's work cannot be overwritten.</p><p class="muted small-text">Choose <strong>Reload shared project</strong> to discard your unsaved local edits and load the latest GitHub version, or <strong>Download my edits</strong> to keep a copy before reloading.</p></div><div class="modal-foot"><button class="btn secondary" data-action="github-download-local">Download my edits</button><button class="btn primary" data-action="github-reload">Reload shared project</button></div></div></div>`;
+}
+async function githubReload(){
+  closeModal(); githubConflict=false; const ok=await loadGitHubProject(false); if(ok){render();showToast("Latest shared project loaded");}else showToast("Could not reload the shared project");
+}
+function githubDownloadLocal(){ exportProject(); }
+async function githubConnect(cfg){
+  saveGitHubConfig(cfg); githubFileSha=null; githubConflict=false;
+  const ok=await loadGitHubProject(false);
+  if(ok){render();showToast("GitHub storage connected");return true;}
+  if(window.showToast)showToast("Could not connect to that GitHub project");
+  return false;
+}
+function githubDisconnect(){
+  githubConfig=githubDefaultConfig(); githubFileSha=null; githubConflict=false; githubStatus="Not connected";
+  try{sessionStorage.removeItem(GITHUB_CONFIG_KEY);sessionStorage.removeItem(GITHUB_CONFIG_KEY+".token");localStorage.removeItem(GITHUB_CONFIG_KEY+".token");}catch(e){}
+  if(window.showToast)showToast("GitHub storage disconnected"); renderSettings();
+}
+function githubStatusText(){
+  loadGitHubConfig();
+  const repo=githubConfig.owner&&githubConfig.repo?`${githubConfig.owner}/${githubConfig.repo}`:"Not configured";
+  return `${repo} · ${githubStatus}${githubConfig.token?" · write enabled":" · read-only"}`;
+}
+function githubSetupModal(){
+  loadGitHubConfig(); const c=githubConfig;
+  const body=`<div class="form-grid"><div class="field"><label>GitHub owner</label><input name="ghOwner" value="${esc(c.owner||"")}" placeholder="your-github-username"></div><div class="field"><label>Repository</label><input name="ghRepo" value="${esc(c.repo||"")}" placeholder="enterprise-system-design-studio"></div><div class="field"><label>Branch</label><input name="ghBranch" value="${esc(c.branch||"main")}"></div><div class="field"><label>Project JSON path</label><input name="ghPath" value="${esc(c.path||"data/project.json")}"></div><div class="field full"><label>GitHub token</label><input name="ghToken" type="password" value="${esc(c.token||"")}" autocomplete="off" placeholder="github_pat_..."/><div class="field-hint">Use a fine-grained token with access to this repository and <strong>Contents: Read and write</strong>. Never commit this token to GitHub.</div></div><div class="field full"><label><input type="checkbox" name="ghRemember" ${c.rememberToken?"checked":""}> Remember the token on this browser</label><div class="field-hint">Unchecked = session-only token. Recommended for shared/team computers.</div></div></div>`;
+  modal("GitHub Shared Storage",body,`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="github-connect-submit">Connect & Load</button>`);
+  state.editing={type:"github-connect"};
+}
+
+function loadProject(){
+  // Project data is intentionally NOT persisted in browser localStorage.
+  // GitHub is the shared source of truth; the static JSON is only a read-only fallback.
+  project = clone(DEFAULT_PROJECT);
+  loadGitHubConfig();
+  normalizeProject();
+}
+
 async function loadWebsiteProject(){
-  try {
+  try{
     const response=await fetch("./data/project.json",{cache:"no-store"});
     if(!response.ok)return false;
-    const data=await response.json();
-    project=data; normalizeProject(); saveProject(false); return true;
-  } catch(e){ console.warn("Website project JSON not loaded",e); return false; }
-}
-function loadProject(){
-  try {
-    const raw = localStorage.getItem("enterpriseSystemDesignStudio");
-    project = raw ? JSON.parse(raw) : clone(DEFAULT_PROJECT);
-  } catch(e) {
-    project = clone(DEFAULT_PROJECT);
-  }
-  normalizeProject();
+    const data=await response.json(); project=data; normalizeProject(); return true;
+  }catch(e){console.warn("Static project JSON not loaded",e);return false;}
 }
 
 function seedDefaultScreens(){
@@ -289,24 +476,9 @@ function normalizeProject(){
   ["modules","requirements","screens","entities","relations","apis","logic","timeline"].forEach(k=>(project[k]||[]).forEach(x=>x.comments ||= ""));
   seedDefaultScreens();
   seedTimeline(false);
-  saveProject(false);
 }
 
-function saveProject(show=true){
-  try {
-    const payload = JSON.stringify(project, null, 2);
-    localStorage.setItem("enterpriseSystemDesignStudio", payload);
-    localStorage.setItem("enterpriseSystemDesignStudio.lastSaved", new Date().toISOString());
-    lastSavedAt = new Date();
-    if(projectFileHandle) writeProjectFile(payload, false);
-    if(show && window.showToast) showToast(projectFileHandle ? "Project saved to JSON file" : "Project saved locally");
-    return true;
-  } catch(e) {
-    console.error("Project save failed", e);
-    if(show && window.showToast) showToast("Save failed: browser storage is full. Export a JSON backup.");
-    return false;
-  }
-}
+/* GitHub saveProject is defined above. */
 async function writeProjectFile(payload, notify=true){
   if(!projectFileHandle) return false;
   try {

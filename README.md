@@ -1,6 +1,6 @@
 # Enterprise System Design Studio — v1
 
-A local-first HTML/CSS/JavaScript prototype for designing an enterprise system before implementation.
+A GitHub Pages-compatible HTML/CSS/JavaScript design studio for designing an enterprise system before implementation, with shared JSON persistence through the GitHub API.
 
 ## Included
 
@@ -27,7 +27,7 @@ A local-first HTML/CSS/JavaScript prototype for designing an enterprise system b
 - Documentation HTML export
 - Traceability CSV export
 - JSON project export/import
-- LocalStorage persistence
+- GitHub JSON persistence with SHA-based conflict protection and automatic backups
 
 ## Run
 
@@ -49,22 +49,22 @@ Then browse to:
 
 ## Data
 
-The prototype stores its working project in browser localStorage under:
+The shared source of truth is:
 
-    enterpriseSystemDesignStudio
+    data/project.json
 
-Use "Save JSON" / "Export" to create a portable project file.
+When GitHub shared storage is configured, the browser reads and writes that file through the GitHub REST API. No database or FastAPI server is used. The application uses the GitHub file SHA for optimistic conflict protection and creates automatic snapshots under `data/backups/` approximately every 10 minutes while saving.
+
+Use **Download JSON** for a portable local backup. Use **Settings → Configure GitHub** to connect the shared repository.
 
 ## Next recommended evolution
 
-1. Replace localStorage with an API + Oracle/PostgreSQL.
-2. Add user accounts and role-based access.
-3. Add true drag/drop screen layout.
-4. Add field-level traceability.
-5. Add Oracle DDL generation.
-6. Add OpenAPI generation.
-7. Add React component generation.
-8. Add .NET/Node backend skeleton generation.
+1. Add stronger centralized authentication if required.
+2. Add field-level traceability.
+3. Add Oracle DDL generation.
+4. Add OpenAPI generation.
+5. Add React component generation.
+6. Add .NET/Node backend skeleton generation.
 
 
 ## Architecture Map
@@ -177,13 +177,13 @@ The navigation and information model are now centered on the **System Blueprint*
 - The existing Screen Designer, Module ERD, Full Project ERD, Backend Designer and Timeline are preserved as specialist tools.
 - **Tasks & Traceability** is a new execution-oriented board for planned, in-progress, blocked and completed work, with module-level artifact progress.
 - Project data now reserves explicit relationship fields between requirements, screens, APIs, workflows, entities and timeline tasks so later field-level traceability can be added without changing the overall model.
-- The existing JSON/localStorage format remains backward-compatible through normalization.
+- The existing JSON format remains backward-compatible through normalization.
 
 
 ## GitHub Pages
 
-This is a static client-side application and can be hosted directly from GitHub Pages. Publish the repository root (the folder containing `index.html`). No server-side routing is required. All assets use relative paths, navigation uses the in-page `setView()` API, and the app stores the prototype project in browser localStorage.
+This is a static client-side application and can be hosted directly from GitHub Pages. Publish the repository root (the folder containing `index.html`). No server-side routing is required. All assets use relative paths, navigation uses the in-page `setView()` API, and shared project data is stored in `data/project.json` through the GitHub API.
 
 
 ## Persistence
-All project data is stored locally in browser localStorage when autosave is enabled. This includes requirements, modules, screens, screen components, Oracle/reference images, ERD entities/fields/positions, relationships, APIs, backend logic, timeline/tasks, users, roles, permissions and navigation settings. Use Backup JSON to export the complete project, and Download TXT from Settings for a human-readable snapshot. Import JSON restores the project.
+Shared project data is stored in `data/project.json` when GitHub storage is connected. Autosave writes changes through the GitHub API. Each save uses the loaded file SHA so stale edits cannot silently overwrite another team member. Automatic snapshots are written under `data/backups/`. The optional static JSON fallback is read-only.
