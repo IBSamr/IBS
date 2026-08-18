@@ -62,6 +62,8 @@ function setView(view,moduleId=null){
   state.tab="requirements";
   render();
 }
+window.setView=setView;
+window.navigate=setView;
 function nav(){
   $("#sidebarNav").innerHTML = navSections.map(sec=>`
     <div class="nav-section">${sec.title}</div>
@@ -510,10 +512,10 @@ function showReferencePreview(r){
 
 function renderScreens(){
   if(!state.moduleId && !state.screenId){
-    const groups=project.modules.map(m=>{const ss=project.screens.filter(s=>s.moduleId===m.id);return `<div class="screen-module-card"><div class="screen-module-card-head"><div><span class="eyebrow">${esc(m.name)}</span><h3>${ss.length} screens</h3></div><button class="btn tiny" data-module="${m.id}" data-target="screens">Open module</button></div><div class="screen-module-screen-list">${ss.map(s=>`<button data-open-screen="${s.id}"><span>▣</span><div><strong>${esc(s.name)}</strong><small>${esc(s.type||'Screen')} · ${(s.components||[]).length} components</small></div></button>`).join('') || '<div class="muted small-text">No screens yet.</div>'}</div><button class="btn secondary" style="width:100%;margin-top:10px" data-action="new-screen-for-module" data-id="${m.id}">＋ Add screen to '+esc(m.name)+'</button></div>`}).join('');
+    const groups=project.modules.map(m=>{const ss=project.screens.filter(s=>s.moduleId===m.id);return `<div class="screen-module-card"><div class="screen-module-card-head"><div><span class="eyebrow">${esc(m.name)}</span><h3>${ss.length} screens</h3></div><button class="btn tiny" data-module="${m.id}" data-target="screens">Open module</button></div><div class="screen-module-screen-list">${ss.map(s=>`<button data-open-screen="${s.id}"><span>▣</span><div><strong>${esc(s.name)}</strong><small>${esc(s.type||'Screen')} · ${(s.components||[]).length} components</small></div></button>`).join('') || '<div class="muted small-text">No screens yet.</div>'}</div><button class="btn secondary" style="width:100%;margin-top:10px" data-action="new-screen-for-module" data-id="${m.id}">＋ Add screen to ${esc(m.name)}</button></div>`}).join('');
     $("#content").innerHTML=`<div class="screen-overview-head"><div><div class="eyebrow">SCREEN DESIGN SYSTEM</div><h2>All Module Screens</h2><p>Every module has its own screen library. Open any screen to design components, data mapping, validation and comments.</p></div><button class="btn primary" data-action="new-screen">＋ New Screen</button></div><div class="screen-module-grid">${groups}</div>`;
     $$('[data-open-screen]').forEach(b=>b.onclick=()=>{const sc=project.screens.find(x=>x.id===b.dataset.openScreen);state.moduleId=sc?.moduleId;state.screenId=sc?.id;state.selectedComponentId=null;renderScreens();});
-    $$('[data-action="new-screen-for-module"]').forEach(b=>b.onclick=()=>{state.moduleId=b.dataset.id;handleAction('new-screen')});
+    $$('[data-action="new-screen-for-module"]').forEach(b=>b.onclick=(e)=>{e.preventDefault();e.stopPropagation();state.moduleId=b.dataset.id;state.screenId=null;state.selectedComponentId=null;state.editing={type:'screen',fromDesigner:true};modal('Create Screen',screenForm({id:uid('SCR'),moduleId:state.moduleId,name:'',type:'Form',status:'Draft',description:'',components:[],comments:''}),`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Create Screen</button>`,true);});
     return;
   }
   const module = moduleById(state.moduleId) || project.modules[0];
@@ -1309,7 +1311,7 @@ function nav(){
   const u=currentUser(); const roleKey={Administrator:'ADMIN',Architect:'ARCH',Designer:'DESIGNER',Viewer:'VIEWER'}; const role=roleKey[u?.role]||'VIEWER';
   const can=(id)=>{
     if(id==='access'||id==='settings') return role==='ADMIN';
-    if(['backend','erd','project-erd','screens','requirements','modules','timeline','architecture','technical','traceability','validation','documentation','dashboard'].includes(id)) return true;
+    if(['backend','erd','project-erd','screens','requirements','modules','timeline','architecture','technical','traceability','validation','documentation','references','dashboard'].includes(id)) return true;
     return true;
   };
   const moduleId=state.moduleId;
@@ -1369,15 +1371,16 @@ function render(){
   securityDefaults();
   if(!currentUser()){renderLogin();return;}
   normalizeDesignData(); normalizeComments(); nav();
-  const titles={dashboard:"Design Studio",timeline:"Timeline / Project Plan",architecture:"Architecture Map",technical:"Technical Architecture",modules:"System Blueprint",requirements:"Business Requirements","module-workspace":"Module Workspace",screens:"Screen Designer",erd:"Module ERD","project-erd":"Full Project ERD",backend:"Backend Logic",tasks:"Tasks & Traceability",traceability:"Traceability",validation:"Validation",documentation:"Documentation",settings:"Settings",access:"Users & Access"};
+  const titles={dashboard:"Design Studio",timeline:"Timeline / Project Plan",architecture:"Architecture Map",technical:"Technical Architecture",modules:"System Blueprint",requirements:"Business Requirements","module-workspace":"Module Workspace",screens:"Screen Designer",erd:"Module ERD","project-erd":"Full Project ERD",backend:"Backend Logic",tasks:"Tasks & Traceability",traceability:"Traceability",validation:"Validation",documentation:"Documentation",settings:"Settings",access:"Users & Access",references:"Reference Images"};
   $("#pageTitle").textContent=titles[state.view]||"Design Studio"; $("#breadcrumb").textContent=state.moduleId?`${titles[state.view]} / ${moduleById(state.moduleId)?.name||""}`:titles[state.view];
-  const handlers={dashboard:renderDashboard,timeline:renderTimeline,architecture:renderArchitecture,technical:renderTechnicalArchitecture,modules:renderModules,"module-workspace":renderModuleWorkspace,requirements:renderRequirements,screens:renderScreens,erd:renderERD,"project-erd":renderProjectERD,backend:renderBackend,tasks:renderTasks,traceability:renderTraceability,validation:renderValidation,documentation:renderDocumentation,settings:renderSettings,access:renderAccess};
+  const handlers={dashboard:renderDashboard,timeline:renderTimeline,architecture:renderArchitecture,technical:renderTechnicalArchitecture,modules:renderModules,"module-workspace":renderModuleWorkspace,requirements:renderRequirements,screens:renderScreens,erd:renderERD,"project-erd":renderProjectERD,backend:renderBackend,tasks:renderTasks,traceability:renderTraceability,validation:renderValidation,documentation:renderDocumentation,settings:renderSettings,access:renderAccess,references:renderReferences};
   (handlers[state.view]||renderDashboard)(); addQuickNavCarousel(); bindActions();
   const top=$('.top-actions'); if(top){top.querySelector('.status-pill')?.insertAdjacentHTML('afterend',`<span class="user-pill">👤 ${esc(currentUser().displayName)} · ${esc(currentUser().role)}</span>`);}
 }
 
 document.addEventListener("DOMContentLoaded",()=>{
-  loadProject(); normalizeProject(); securityDefaults(); render();
+  try { loadProject(); normalizeProject(); securityDefaults(); render(); } catch(err) { console.error(err); const root=document.getElementById('content'); if(root) root.innerHTML='<div class="card"><h2>Design Studio could not start</h2><p>Please reload the page. If this is hosted on GitHub Pages, make sure the repository Pages source is set to the root of the branch.</p><pre style="white-space:pre-wrap;color:#b42318">'+String(err?.stack||err)+'</pre></div>'; }
+  
   $("#importFile").onchange=e=>{if(e.target.files[0])importProject(e.target.files[0])};
   const menu=$("#mobileMenuBtn"), backdrop=$("#mobileNavBackdrop");
   const closeMobileNav=()=>document.body.classList.remove("mobile-nav-open");

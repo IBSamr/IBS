@@ -22,10 +22,10 @@
     const el=document.querySelector('[data-view="'+view+'"],[data-nav="'+view+'"]');
     if(el){el.click();return}
     const candidates={
-      'full-erd':['fullERD','full-erd','fullErd'],
-      'screens':['screen-designer','screens'],
+      'full-erd':['project-erd','fullERD','full-erd','fullErd'],
+      'screens':['screens','screen-designer'],
       'backend':['backend','api'],
-      'users':['users-access','users'],
+      'users':['access','users-access','users'],
       'requirements':['requirements'],
       'traceability':['traceability'],
       'validation':['validation'],

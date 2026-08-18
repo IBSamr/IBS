@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Enterprise System Design Studio</title>
+  <meta name="description" content="Enterprise System Design Studio — requirements, screens, ERD, backend logic and traceability">
+  <meta name="theme-color" content="#0b1220">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -30,6 +32,7 @@
       <div class="v12-mf-title">DESIGN</div>
       <button class="v12-mf-item" data-v12-view="requirements"><span class="v12-mf-icon">▤</span><span><strong>Requirements</strong><small>Business requirements</small></span></button>
       <button class="v12-mf-item" data-v12-view="screens"><span class="v12-mf-icon">▣</span><span><strong>Screen Designer</strong><small>UI and Oracle mapping</small></span></button>
+      <button class="v12-mf-item" data-v12-view="references"><span class="v12-mf-icon">▧</span><span><strong>Reference Images</strong><small>Upload & view photos</small></span></button>
       <button class="v12-mf-item" data-v12-view="erd"><span class="v12-mf-icon">◇</span><span><strong>Module ERD</strong><small>Tables and relationships</small></span></button>
       <button class="v12-mf-item" data-v12-view="full-erd"><span class="v12-mf-icon">◈</span><span><strong>Full Project ERD</strong><small>Complete database model</small></span></button>
       <button class="v12-mf-item" data-v12-view="backend"><span class="v12-mf-icon">⌘</span><span><strong>Backend Logic</strong><small>APIs & workflows</small></span></button>
@@ -98,8 +101,8 @@
   <div class="mobile-nav-backdrop" id="mobileNavBackdrop"></div>
   <div id="modalRoot"></div>
   <div id="toast" class="toast"></div>
-  <script src="js/store.js"></script>
-  <script src="js/app.js"></script>
-<script src="v12-mobile-navigation.js"></script>
+  <script src="js/store.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="v12-mobile-navigation.js" defer></script>
 </body>
 </html>
