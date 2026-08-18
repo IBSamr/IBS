@@ -1071,10 +1071,12 @@ function renderSettings(){
   <div class="settings-list">
     <div class="setting"><div><strong>Autosave</strong><div class="muted small-text">Persist changes in browser localStorage.</div></div><input id="autosave" type="checkbox" ${project.settings.autosave!==false?"checked":""}></div>
     <div class="setting"><div><strong>Grid size</strong><div class="muted small-text">ERD canvas grid.</div></div><select id="gridSize"><option ${project.settings.gridSize==16?"selected":""}>16</option><option ${project.settings.gridSize==24?"selected":""}>24</option><option ${project.settings.gridSize==32?"selected":""}>32</option></select></div>
+    <div class="setting"><div><strong>Project backup</strong><div class="muted small-text">Export every project artifact — requirements, screens, components, ERD tables and positions, relationships, APIs, backend logic, timeline, users, permissions and reference images.</div></div><div class="module-meta"><button class="btn primary" data-action="export-project">Download JSON</button><button class="btn secondary" data-action="export-text">Download TXT</button><label class="btn secondary file-btn">Import JSON<input id="settingsImportFile" type="file" accept=".json" hidden></label></div></div>
     <div class="setting"><div><strong>Project reset</strong><div class="muted small-text">Restore the demo project and lose local changes.</div></div><button class="btn secondary" data-action="reset-project">Reset demo</button></div>
   </div></div>`;
   $("#autosave").onchange=e=>{project.settings.autosave=e.target.checked;saveProject(false)};
   $("#gridSize").onchange=e=>{project.settings.gridSize=+e.target.value;saveProject(false)};
+  $("#settingsImportFile")?.addEventListener("change",e=>{if(e.target.files[0])importProject(e.target.files[0])});
 }
 
 function modal(title,body,footer=`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Save</button>`,wide=false){
@@ -1164,7 +1166,8 @@ function handleAction(action,id){
     case "delete-reference": if(confirm("Delete this reference image?")){project.references=(project.references||[]).filter(x=>x.id!==id);saveProject(false);render();showToast("Reference deleted");}break;
     case "edit-role": state.editing={type:"role",id};modal("Edit Role",roleForm(project.security.roles.find(x=>x.id===id)));break;
     case "edit-project": modal("Edit Project",`<div class="form-grid"><div class="field"><label>Project ID</label><input name="id" value="${esc(project.project.id)}"></div><div class="field"><label>Project name</label><input name="name" value="${esc(project.project.name)}"></div><div class="field"><label>Owner</label><input name="owner" value="${esc(project.project.owner)}"></div><div class="field full"><label>Description</label><textarea name="description">${esc(project.project.description)}</textarea></div>${commentsField(project.project)}</div>`); state.editing={type:"project"};break;
-    case "save-project": saveProject();break;
+    case "save-project": exportProject();break;
+    case "export-text": downloadTextProject();break;
     case "export-project": exportProject();break;
     case "new-item": if(state.view==="timeline")handleAction("new-timeline-task");else if(state.view==="modules")handleAction("new-module");else if(state.view==="requirements")handleAction("new-requirement");else if(state.view==="screens")handleAction("new-screen");else if(state.view==="erd")handleAction("new-entity");else if(state.view==="backend")handleAction("new-logic");else handleAction("new-requirement");break;
     case "new-timeline-task": state.editing={type:"timeline"};modal("New Timeline Work Item",timelineForm());break;
@@ -1416,7 +1419,7 @@ function render(){
 }
 
 document.addEventListener("DOMContentLoaded",()=>{
-  try { loadProject(); normalizeProject(); securityDefaults(); render(); } catch(err) { console.error(err); const root=document.getElementById('content'); if(root) root.innerHTML='<div class="card"><h2>Design Studio could not start</h2><p>Please reload the page. If this is hosted on GitHub Pages, make sure the repository Pages source is set to the root of the branch.</p><pre style="white-space:pre-wrap;color:#b42318">'+String(err?.stack||err)+'</pre></div>'; }
+  try { loadProject(); normalizeProject(); securityDefaults(); installPersistence(); render(); } catch(err) { console.error(err); const root=document.getElementById('content'); if(root) root.innerHTML='<div class="card"><h2>Design Studio could not start</h2><p>Please reload the page. If this is hosted on GitHub Pages, make sure the repository Pages source is set to the root of the branch.</p><pre style="white-space:pre-wrap;color:#b42318">'+String(err?.stack||err)+'</pre></div>'; }
   
   $("#importFile").onchange=e=>{if(e.target.files[0])importProject(e.target.files[0])};
   const menu=$("#mobileMenuBtn"), backdrop=$("#mobileNavBackdrop");

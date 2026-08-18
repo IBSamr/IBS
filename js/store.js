@@ -82,6 +82,8 @@ const DEFAULT_PROJECT = {
 };
 
 let project = null;
+let saveTimer = null;
+let lastSavedAt = null;
 
 function clone(v){ return JSON.parse(JSON.stringify(v)); }
 function isoDate(value){
@@ -281,8 +283,52 @@ function normalizeProject(){
 }
 
 function saveProject(show=true){
-  localStorage.setItem("enterpriseSystemDesignStudio", JSON.stringify(project));
-  if(show && window.showToast) showToast("Project saved locally");
+  try {
+    const payload = JSON.stringify(project);
+    localStorage.setItem("enterpriseSystemDesignStudio", payload);
+    localStorage.setItem("enterpriseSystemDesignStudio.lastSaved", new Date().toISOString());
+    lastSavedAt = new Date();
+    if(show && window.showToast) showToast("Project saved locally");
+    return true;
+  } catch(e) {
+    console.error("Project save failed", e);
+    if(show && window.showToast) showToast("Save failed: browser storage is full. Export a JSON backup.");
+    return false;
+  }
+}
+function scheduleSave(){
+  if(project?.settings?.autosave===false) return;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>saveProject(false), 300);
+}
+function installPersistence(){
+  window.addEventListener('beforeunload',()=>saveProject(false));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveProject(false);});
+  setInterval(()=>{if(project?.settings?.autosave!==false)saveProject(false);}, 5000);
+}
+function projectFileName(ext){
+  return (project?.project?.name || "system-design").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"").toLowerCase()+ext;
+}
+function downloadTextProject(){
+  const lines=[];
+  lines.push(project.project.name, "=".repeat(project.project.name.length), "");
+  lines.push("Project: "+(project.project.description||""), "Owner: "+(project.project.owner||""), "");
+  lines.push("MODULES"); project.modules.forEach(m=>lines.push(`- ${m.id}: ${m.name} — ${m.description||""}`)); lines.push("");
+  lines.push("REQUIREMENTS"); project.requirements.forEach(r=>lines.push(`[${r.id}] ${r.title} | ${moduleById(r.moduleId)?.name||r.moduleId} | ${r.status} | ${r.actor||""}\n  ${r.description||""}\n  Rule: ${r.rule||""}\n  Acceptance: ${r.acceptance||""}`)); lines.push("");
+  lines.push("SCREENS"); project.screens.forEach(s=>lines.push(`[${s.id}] ${s.name} | ${moduleById(s.moduleId)?.name||s.moduleId} | ${s.status}\n  ${s.description||""}\n  Components: ${(s.components||[]).map(c=>c.label||c.type).join(", ")}`)); lines.push("");
+  lines.push("ERD TABLES"); project.entities.forEach(e=>lines.push(`[${e.id}] ${e.name} | ${moduleById(e.moduleId)?.name||e.moduleId} | position ${e.x},${e.y}\n  ${(e.fields||[]).map(f=>`${f.name} ${f.type}${f.pk?" PK":""}${f.fk?" FK":""}${f.nullable===false?" NOT NULL":""}`).join("\n  ")}`)); lines.push("");
+  lines.push("RELATIONSHIPS"); project.relations.forEach(r=>lines.push(`[${r.id}] ${r.from}.${r.fromField} -> ${r.to}.${r.toField} (${r.cardinality||""})`)); lines.push("");
+  lines.push("BACKEND APIS"); project.apis.forEach(a=>lines.push(`[${a.id}] ${a.method} ${a.path} | ${a.name} | ${a.permission||""}\n  ${a.description||""}\n  Logic: ${a.logic||""}`)); lines.push("");
+  lines.push("BACKEND LOGIC"); project.logic.forEach(l=>lines.push(`[${l.id}] ${l.name} | ${l.trigger||""}\n  ${(l.steps||[]).map((x,i)=>`${i+1}. ${x}`).join("\n  ")}`)); lines.push("");
+  lines.push("TIMELINE / TASKS"); (project.timeline||[]).forEach(t=>lines.push(`[${t.id}] ${t.name} | ${moduleById(t.moduleId)?.name||t.moduleId} | ${t.start||""} -> ${t.end||""} | ${t.status||""}`)); lines.push("");
+  lines.push("REFERENCE IMAGES"); (project.references||[]).forEach(r=>lines.push(`[${r.id}] ${r.title||"Untitled"} | ${r.type||"Reference"} | ${moduleById(r.moduleId)?.name||r.moduleId||"Project"} | ${r.screenId||""}`));
+  const blob=new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=projectFileName(".txt"); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportProject(){
+  saveProject(false);
+  const blob = new Blob([JSON.stringify(project,null,2)], {type:"application/json;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = projectFileName(".json"); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  if(window.showToast)showToast("Complete project JSON backup downloaded");
 }
 
 function resetProject(){
