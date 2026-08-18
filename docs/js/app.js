@@ -626,10 +626,13 @@ function renderScreens(){
     <div class="screen-designer-shell">
       <div class="screen-topbar">
         <div class="screen-breadcrumb">
-          <button class="icon-btn" data-view="architecture" title="Back to Architecture Map">←</button>
-          <div><div class="eyebrow">SCREEN DESIGNER</div><h1>${esc(active.name||"Untitled Screen")}</h1><span>${esc(module?.name||"Module")} · ${components.length} components</span></div>
+          <button class="icon-btn" data-screen-nav="list" title="Back to all screens">←</button>
+          <div class="screen-breadcrumb-path"><button class="link-button" data-screen-nav="list">All Screens</button><span>›</span><button class="link-button" data-screen-nav="module">${esc(module?.name||"Module")}</button><span>›</span><strong>${esc(active.name||"Untitled Screen")}</strong></div>
+          <div><div class="eyebrow">SCREEN DESIGNER</div><h1>${esc(active.name||"Untitled Screen")}</h1><span>${esc(module?.name||"Module")} · ${components.length} components${active.savedAt?` · Saved ${esc(fmtDate(active.savedAt))}`:''}</span></div>
         </div>
         <div class="screen-top-actions">
+          <button class="btn secondary" data-screen-nav="previous">← Previous</button>
+          <button class="btn secondary" data-screen-nav="next">Next →</button>
           ${toolbarAction("preview","▶ Preview","secondary")}
           <label class="btn secondary file-btn">＋ Screen Photo<input id="screenPhotoUpload" type="file" accept="image/*" multiple hidden></label>
           <label class="btn secondary file-btn">＋ Reference Screen<input id="screenReferenceUpload" type="file" accept="image/*" multiple hidden></label>
@@ -720,6 +723,14 @@ function renderScreens(){
       </div>
     </div>`;
   bindScreenDesigner(active);
+  $$('[data-screen-nav]').forEach(b=>b.onclick=()=>{
+    const action=b.dataset.screenNav;
+    if(action==='list'){state.screenId=null;state.selectedComponentId=null;renderScreens();return;}
+    if(action==='module'){state.screenId=null;state.selectedComponentId=null;renderScreens();return;}
+    const idx=screens.findIndex(x=>x.id===active.id);
+    const target=action==='previous'?screens[idx-1]:screens[idx+1];
+    if(target){state.screenId=target.id;state.moduleId=target.moduleId;state.selectedComponentId=null;renderScreens();}
+  });
   const screenRefs=project.references.filter(r=>r.screenId===active.id);
   $('#screenPhotoUpload')?.addEventListener('change',e=>handleReferenceFiles(e.target.files,active.moduleId,active.id,'Screen Photo'));
   $('#screenReferenceUpload')?.addEventListener('change',e=>handleReferenceFiles(e.target.files,active.moduleId,active.id,'Reference Screen'));
@@ -880,6 +891,19 @@ function duplicateScreenComponent(id){
   saveProject();renderScreens();
 }
 
+function saveActiveScreen(show=true){
+  const s=project.screens.find(x=>x.id===state.screenId);
+  if(!s){ if(show) showToast('No screen selected'); return false; }
+  // Normalize and persist the complete screen independently as well as inside the project.
+  s.components ||= [];
+  s.savedAt = new Date().toISOString();
+  try {
+    localStorage.setItem('enterpriseSystemDesignStudio.screen.'+s.id, JSON.stringify(s));
+  } catch(e) { console.warn('Screen snapshot could not be stored separately', e); }
+  const ok=saveProject(false);
+  if(show) showToast(ok ? `Screen “${s.name||'Untitled'}” saved` : 'Screen save failed — export a JSON backup');
+  return ok;
+}
 function screenAction(action){
   const s=project.screens.find(x=>x.id===state.screenId);
   if(action==="new-screen"){
@@ -894,7 +918,7 @@ function screenAction(action){
   } else if(action==="comment"){
     const text=prompt("Add screen comment / design note:",s?.comment||"");
     if(text!==null&&s){s.comment=text;saveProject();renderScreens();}
-  } else if(action==="save"){saveProject();showToast("Screen saved locally");}
+  } else if(action==="save"){saveActiveScreen(true);renderScreens();}
   else if(action==="preview"){showScreenPreview(s);}
   else if(action==="screen-settings"){
     if(!s)return;
@@ -1187,7 +1211,7 @@ function handleAction(action,id){
     case "design-screen": state.moduleId=project.screens.find(x=>x.id===id)?.moduleId;state.tab="designer";state.selectedComponent=null;render();break;
     case "back-screens":state.tab="list";render();break;
     case "save-component": saveComponent(id);break;
-    case "delete-component": {const s=project.screens.find(x=>x.id===state.editing.id);s.components=s.components.filter(c=>c.id!==id);state.selectedComponent=null;saveProject(false);renderScreenDesigner(s,moduleById(s.moduleId));showToast("Component removed");break}
+    case "delete-component": {const s=project.screens.find(x=>x.id===state.editing.id);s.components=s.components.filter(c=>c.id!==id);state.selectedComponent=null;saveActiveScreen(false);renderScreens();showToast("Component removed");break}
     case "new-entity": state.editing={type:"entity"};modal("New Database Entity",entityForm(),`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Save</button>`,true);break;
     case "edit-entity": state.editing={type:"entity",id};modal("Edit Database Entity",entityForm(project.entities.find(x=>x.id===id)),`<button class="btn secondary" data-action="close-modal">Cancel</button><button class="btn primary" data-action="submit-modal">Save</button>`,true);break;
     case "new-relation": state.editing={type:"relation"};modal("New Relationship",relationForm());break;
@@ -1227,7 +1251,7 @@ function relationForm(item){
 function saveComponent(id){
   const s=project.screens.find(x=>x.id===state.editing.id),c=s.components.find(x=>x.id===id);
   c.label=$("#pcLabel").value;c.dataType=$("#pcType").value;c.required=$("#pcRequired").checked;c.entity=$("#pcEntity").value;c.field=$("#pcField").value;c.comments=$("#pcComments").value;
-  saveProject(false);renderScreenDesigner(s,moduleById(s.moduleId));showToast("Component updated");
+  saveActiveScreen(false);renderScreens();showToast("Component updated");
 }
 
 function submitModal(){
@@ -1243,7 +1267,7 @@ function submitModal(){
     const obj={...v}; if(!obj.id||!obj.title)return alert("Requirement ID and title are required");
     const old=project.requirements.find(x=>x.id===state.editing.id);if(old)Object.assign(old,obj);else project.requirements.push(obj);
   } else if(t==="screen"){
-    const obj={...v,components:state.editing.id?(project.screens.find(x=>x.id===state.editing.id)?.components||[]):[]};
+    const obj={...v,components:state.editing.id?(project.screens.find(x=>x.id===state.editing.id)?.components||[]):[],savedAt:new Date().toISOString()};
     if(!obj.id||!obj.name)return alert("Screen ID and name are required");
     const old=project.screens.find(x=>x.id===state.editing.id);
     if(old) Object.assign(old,obj); else { project.screens.push(obj); }
