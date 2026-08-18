@@ -84,6 +84,8 @@ const DEFAULT_PROJECT = {
 let project = null;
 let saveTimer = null;
 let lastSavedAt = null;
+let projectFileHandle = null;
+let projectFilePathLabel = "Browser storage (local)";
 
 function clone(v){ return JSON.parse(JSON.stringify(v)); }
 function isoDate(value){
@@ -121,6 +123,14 @@ function timelineWeeks(tasks){
 }
 
 
+async function loadWebsiteProject(){
+  try {
+    const response=await fetch("./data/project.json",{cache:"no-store"});
+    if(!response.ok)return false;
+    const data=await response.json();
+    project=data; normalizeProject(); saveProject(false); return true;
+  } catch(e){ console.warn("Website project JSON not loaded",e); return false; }
+}
 function loadProject(){
   try {
     const raw = localStorage.getItem("enterpriseSystemDesignStudio");
@@ -284,11 +294,12 @@ function normalizeProject(){
 
 function saveProject(show=true){
   try {
-    const payload = JSON.stringify(project);
+    const payload = JSON.stringify(project, null, 2);
     localStorage.setItem("enterpriseSystemDesignStudio", payload);
     localStorage.setItem("enterpriseSystemDesignStudio.lastSaved", new Date().toISOString());
     lastSavedAt = new Date();
-    if(show && window.showToast) showToast("Project saved locally");
+    if(projectFileHandle) writeProjectFile(payload, false);
+    if(show && window.showToast) showToast(projectFileHandle ? "Project saved to JSON file" : "Project saved locally");
     return true;
   } catch(e) {
     console.error("Project save failed", e);
@@ -296,6 +307,45 @@ function saveProject(show=true){
     return false;
   }
 }
+async function writeProjectFile(payload, notify=true){
+  if(!projectFileHandle) return false;
+  try {
+    const writable=await projectFileHandle.createWritable();
+    await writable.write(payload);
+    await writable.close();
+    projectFilePathLabel=projectFileHandle.name || "Project JSON file";
+    if(notify && window.showToast) showToast("Project JSON file updated");
+    return true;
+  } catch(e) {
+    console.warn("Could not write project file",e);
+    projectFileHandle=null;
+    projectFilePathLabel="Browser storage (local)";
+    if(notify && window.showToast) showToast("Could not update the JSON file; use Download JSON");
+    return false;
+  }
+}
+async function connectProjectFile(){
+  if(!window.showOpenFilePicker){
+    if(window.showToast)showToast("Direct file saving is not supported by this browser; use Download JSON");
+    return false;
+  }
+  try {
+    const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:"Project JSON",accept:{"application/json":[".json"]}}]});
+    projectFileHandle=handle;
+    const file=await handle.getFile();
+    const text=await file.text();
+    if(text.trim()){ project=JSON.parse(text); normalizeProject(); }
+    projectFilePathLabel=handle.name || "Project JSON file";
+    saveProject(false);
+    if(window.showToast)showToast("Connected to "+projectFilePathLabel);
+    if(window.render)window.render();
+    return true;
+  } catch(e) {
+    if(e?.name!=="AbortError") { console.error(e); if(window.showToast)showToast("Could not connect the JSON file"); }
+    return false;
+  }
+}
+function projectFileStatus(){ return projectFilePathLabel; }
 function scheduleSave(){
   if(project?.settings?.autosave===false) return;
   clearTimeout(saveTimer);
@@ -337,12 +387,11 @@ function resetProject(){
 }
 
 function exportProject(){
-  const blob = new Blob([JSON.stringify(project,null,2)], {type:"application/json"});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = (project.project.name || "system-design").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+".json";
-  a.click();
-  URL.revokeObjectURL(a.href);
+  saveProject(false);
+  const blob=new Blob([JSON.stringify(project,null,2)],{type:"application/json;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=projectFileName(".json"); a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  if(window.showToast)showToast("Complete project JSON downloaded");
 }
 
 function importProject(file){
@@ -351,6 +400,9 @@ function importProject(file){
     try {
       project = JSON.parse(reader.result);
       normalizeProject();
+      projectFileHandle=null;
+      projectFilePathLabel="Browser storage (local)";
+      saveProject(false);
       location.reload();
     } catch(e) { alert("Invalid project JSON"); }
   };
