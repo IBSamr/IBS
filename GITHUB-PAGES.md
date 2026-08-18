@@ -1,14 +1,40 @@
 # GitHub Pages deployment
 
-This build is intentionally self-contained: `index.html` contains the CSS and JavaScript, so GitHub Pages does not need to resolve separate asset paths.
+This project is a **static client-side application**. It does not require Node, npm, React, Jekyll, or a server.
 
-## Recommended
-1. Extract the ZIP.
-2. Upload the **contents** of the extracted folder to the repository root.
-3. In GitHub: **Settings → Pages → Deploy from a branch**.
-4. Select the branch containing `index.html` and folder `/ (root)`.
-5. Save and wait for deployment.
+## Recommended setup
 
-The `docs/` folder is also included if you prefer GitHub Pages source `/docs`. Do not upload the ZIP itself as the Pages site.
+1. Extract this ZIP.
+2. Upload the **contents** of this folder to the root of your GitHub repository (not the ZIP file).
+3. Commit and push `index.html`, `.nojekyll`, and the other files.
+4. In **Settings → Pages**, choose **Deploy from a branch**.
+5. Select your branch and choose **/(root)**.
+6. Save and wait for GitHub Pages to publish.
 
-No server, npm, React build, database, or API is required for this prototype.
+The repository root must contain:
+
+```text
+index.html
+.nojekyll
+css/
+js/
+data/
+```
+
+## If your Pages source is `/docs`
+
+The ZIP also contains a complete copy under `docs/`:
+
+```text
+docs/index.html
+docs/.nojekyll
+docs/css/
+docs/js/
+docs/data/
+```
+
+If you choose **/(docs)** as the Pages source, upload the entire `docs` folder to the repository and make sure it exists in the branch before saving Pages settings.
+
+## Important
+
+Do not configure a custom Jekyll theme. Do not run a build command. The application is already built as static HTML/CSS/JavaScript.

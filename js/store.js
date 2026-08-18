@@ -84,6 +84,40 @@ const DEFAULT_PROJECT = {
 let project = null;
 
 function clone(v){ return JSON.parse(JSON.stringify(v)); }
+function isoDate(value){
+  const d=value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if(Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0,10);
+}
+function addDays(value,days){
+  const d=value instanceof Date ? new Date(value.getTime()) : new Date(String(value)+'T00:00:00');
+  d.setDate(d.getDate()+Number(days||0));
+  return d;
+}
+function fmtDate(value){
+  if(!value) return '—';
+  const d=new Date(String(value).length===10 ? String(value)+'T00:00:00' : value);
+  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+}
+function businessDays(start,end){
+  const s=new Date(String(start)+'T00:00:00'), e=new Date(String(end)+'T00:00:00');
+  if(Number.isNaN(s.getTime())||Number.isNaN(e.getTime())||e<s) return 0;
+  let n=0;
+  for(let d=new Date(s); d<=e; d.setDate(d.getDate()+1)){ const day=d.getDay(); if(day!==0&&day!==6)n++; }
+  return n;
+}
+function timelineWeeks(tasks){
+  const valid=(tasks||[]).flatMap(t=>[t.start,t.end]).filter(Boolean).map(v=>new Date(String(v)+'T00:00:00')).filter(d=>!Number.isNaN(d.getTime()));
+  if(!valid.length) return [new Date()];
+  const min=new Date(Math.min(...valid.map(d=>d.getTime())));
+  const max=new Date(Math.max(...valid.map(d=>d.getTime())));
+  min.setDate(min.getDate()-((min.getDay()+6)%7));
+  max.setDate(max.getDate()+((7-max.getDay())%7));
+  const out=[];
+  for(let d=new Date(min); d<=max; d.setDate(d.getDate()+7)) out.push(new Date(d));
+  return out;
+}
+
 
 function loadProject(){
   try {
